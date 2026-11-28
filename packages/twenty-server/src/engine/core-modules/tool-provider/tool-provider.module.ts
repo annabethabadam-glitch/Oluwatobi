@@ -21,6 +21,7 @@ import { ToolModule } from 'src/engine/core-modules/tool/tool.module';
 import { UserEntity } from 'src/engine/core-modules/user/user.entity';
 import { AgentToolsModule } from 'src/engine/metadata-modules/ai/ai-agent/tools/agent-tools.module';
 import { AgentChatToolsModule } from 'src/engine/metadata-modules/ai/ai-chat/tools/agent-chat-tools.module';
+import { FlowAgentGuardrailsModule } from 'src/engine/metadata-modules/ai/flow-agent-guardrails/flow-agent-guardrails.module';
 import { ApplicationTranslationCatalogModule } from 'src/engine/metadata-modules/application-translation-catalog/application-translation-catalog.module';
 import { WorkspaceManyOrAllFlatEntityMapsCacheModule } from 'src/engine/metadata-modules/flat-entity/services/workspace-many-or-all-flat-entity-maps-cache.module';
 import { McpServerClientModule } from 'src/engine/metadata-modules/mcp-server/mcp-server-client.module';
@@ -59,6 +60,7 @@ import { ToolRegistryService } from './services/tool-registry.service';
     RoleToolsModule,
     AgentToolsModule,
     AgentChatToolsModule,
+    FlowAgentGuardrailsModule,
     MetadataToolsModule,
     EmailingModule,
     TypeOrmModule.forFeature([UserEntity, FileEntity]),
