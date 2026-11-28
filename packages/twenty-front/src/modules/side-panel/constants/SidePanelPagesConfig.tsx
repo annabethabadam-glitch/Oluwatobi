@@ -43,6 +43,7 @@ import { SidePanelMergeRecordPage } from '@/side-panel/pages/record-page/compone
 import { SidePanelMergeWithRecordPage } from '@/side-panel/pages/merge-with-record/components/SidePanelMergeWithRecordPage';
 import { SidePanelUpdateMultipleRecords } from '@/side-panel/pages/record-page/components/SidePanelUpdateMultipleRecords';
 import { SidePanelEditRichTextPage } from '@/side-panel/pages/rich-text-page/components/SidePanelEditRichTextPage';
+import { SidePanelNotificationsPage } from '@/side-panel/pages/notifications/components/SidePanelNotificationsPage';
 import { SidePanelSearchRecordsPage } from '@/side-panel/pages/search/components/SidePanelSearchRecordsPage';
 import { SidePanelSearchAiChatsPage } from '@/side-panel/pages/search-ai-chats/components/SidePanelSearchAiChatsPage';
 import { SidePanelWorkflowCreateStep } from '@/side-panel/pages/workflow/step/create/components/SidePanelWorkflowCreateStep';
@@ -143,4 +144,5 @@ export const SIDE_PANEL_PAGES_CONFIG = new Map<
     <SidePanelAddAiChatParticipantsPage />,
   ],
   [SidePanelPages.EditColumn, <SidePanelEditColumnPage />],
+  [SidePanelPages.Notifications, <SidePanelNotificationsPage />],
 ]);

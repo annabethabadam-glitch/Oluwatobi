@@ -15,6 +15,7 @@ import {
 } from 'vite';
 import svgr from 'vite-plugin-svgr';
 
+import { isDefined, isNonEmptyArray } from 'twenty-shared/utils';
 import { createWywProfilingPlugin } from 'twenty-shared/vite';
 
 import {
@@ -67,12 +68,32 @@ export default defineConfig(({ mode }) => {
   const {
     VITE_BUILD_SOURCEMAP,
     VITE_HOST,
+    VITE_ALLOWED_HOSTS,
     SSL_CERT_PATH,
     SSL_KEY_PATH,
     REACT_APP_PORT,
     REACT_APP_SERVER_BASE_URL,
     IS_DEBUG_MODE,
   } = env;
+
+  const parsedAllowedHosts = isNonEmptyString(VITE_ALLOWED_HOSTS)
+    ? VITE_ALLOWED_HOSTS.split(',')
+        .map((host) => host.trim())
+        .filter(isNonEmptyString)
+    : undefined;
+
+  const allowedHosts =
+    env.E2B_SANDBOX === 'true'
+      ? (true as const)
+      : isNonEmptyArray(parsedAllowedHosts)
+        ? parsedAllowedHosts
+        : undefined;
+
+  const resolvedHost = isNonEmptyString(VITE_HOST)
+    ? VITE_HOST
+    : env.E2B_SANDBOX === 'true'
+      ? '0.0.0.0'
+      : undefined;
 
   const port = isNonEmptyString(REACT_APP_PORT)
     ? parseInt(REACT_APP_PORT)
@@ -108,7 +129,8 @@ export default defineConfig(({ mode }) => {
     server: {
       port: port,
       proxy: apiProxy,
-      ...(VITE_HOST ? { host: VITE_HOST } : {}),
+      ...(isDefined(resolvedHost) ? { host: resolvedHost } : {}),
+      ...(isDefined(allowedHosts) ? { allowedHosts } : {}),
       ...(SSL_KEY_PATH && SSL_CERT_PATH
         ? {
             protocol: 'https',

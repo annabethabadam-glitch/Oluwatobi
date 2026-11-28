@@ -1,4 +1,5 @@
 import { MediaAccessIndicator } from '@/media-access/components/MediaAccessIndicator';
+import { NotificationBellButton } from '@/notifications/components/NotificationBellButton';
 import { APP_HEADER_HEIGHT } from '@/ui/layout/constants/AppHeaderHeight';
 import { styled } from '@linaria/react';
 import { LightIconButton } from 'twenty-ui/components/input';
@@ -100,6 +101,7 @@ export const NavigationDrawerHeader = () => {
           <StyledRightActions>
             <MediaAccessIndicator />
             {searchButton}
+            {!isMobile && <NotificationBellButton size="sm" />}
             <MainNavigationDrawerEditButton />
             <NavigationDrawerCollapseButton
               direction="left"
@@ -112,6 +114,7 @@ export const NavigationDrawerHeader = () => {
         <StyledCollapsedSearch>
           <MediaAccessIndicator />
           {searchButton}
+          <NotificationBellButton size="md" />
         </StyledCollapsedSearch>
       )}
     </StyledContainer>
