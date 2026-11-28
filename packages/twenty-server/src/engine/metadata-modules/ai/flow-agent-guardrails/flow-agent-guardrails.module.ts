@@ -5,6 +5,8 @@ import { WorkspaceManyOrAllFlatEntityMapsCacheModule } from 'src/engine/metadata
 import { FlowAgentAuditService } from 'src/engine/metadata-modules/ai/flow-agent-guardrails/services/flow-agent-audit.service';
 import { GenerateSalesSummaryTool } from 'src/engine/metadata-modules/ai/flow-agent-guardrails/tools/generate-sales-summary.tool';
 import { GetActivityHistoryTool } from 'src/engine/metadata-modules/ai/flow-agent-guardrails/tools/get-activity-history.tool';
+import { GetCompanySummaryTool } from 'src/engine/metadata-modules/ai/flow-agent-guardrails/tools/get-company-summary.tool';
+import { GetContactSummaryTool } from 'src/engine/metadata-modules/ai/flow-agent-guardrails/tools/get-contact-summary.tool';
 import { GetTaskFollowupSummaryTool } from 'src/engine/metadata-modules/ai/flow-agent-guardrails/tools/get-task-followup-summary.tool';
 
 @Module({
@@ -13,6 +15,8 @@ import { GetTaskFollowupSummaryTool } from 'src/engine/metadata-modules/ai/flow-
     FlowAgentAuditService,
     GenerateSalesSummaryTool,
     GetActivityHistoryTool,
+    GetCompanySummaryTool,
+    GetContactSummaryTool,
     GetTaskFollowupSummaryTool,
   ],
   exports: [FlowAgentAuditService],

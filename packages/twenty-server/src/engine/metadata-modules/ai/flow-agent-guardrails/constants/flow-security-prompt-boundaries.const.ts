@@ -17,12 +17,14 @@ export const FLOW_AGENT_PERSONA_PROMPTS: Record<FlowAgentRoleId, string> = {
   crm_assistant: [
     `Role: ${FLOW_AGENT_PERSONAS.crm_assistant.label}`,
     `Purpose: ${FLOW_AGENT_PERSONAS.crm_assistant.purpose}`,
+    'Use `get_contact_summary`, `get_company_summary`, and `get_activity_history` for read-only account briefings before recommending edits.',
     FLOW_UNTRUSTED_CRM_DATA_BOUNDARY.trim(),
     FLOW_SENSITIVE_ACTION_CONFIRMATION_BOUNDARY.trim(),
   ].join('\n\n'),
   contact_management: [
     `Role: ${FLOW_AGENT_PERSONAS.contact_management.label}`,
     `Purpose: ${FLOW_AGENT_PERSONAS.contact_management.purpose}`,
+    'Use `get_contact_summary` and `get_company_summary` to inspect linked deals, tasks, and notes before modifying records.',
     FLOW_UNTRUSTED_CRM_DATA_BOUNDARY.trim(),
     FLOW_SENSITIVE_ACTION_CONFIRMATION_BOUNDARY.trim(),
   ].join('\n\n'),
