@@ -214,4 +214,64 @@ describe('SidePanelNotificationsPage', () => {
     expect(screen.getByText('Workspace A Reminder')).toBeInTheDocument();
     expect(screen.queryByText('Workspace B Secret')).not.toBeInTheDocument();
   });
+
+  it('formats ISO timestamps semantically with <time> and supports ArrowLeft/Home/End tab keys', () => {
+    const store = createStore();
+    const isoTime = '2026-11-28T19:15:00.000Z';
+
+    store.set(currentWorkspaceState.atom, { id: 'ws-a' } as never);
+    store.set(notificationFilterState.atom, 'all');
+    store.set(notificationsState.atom, [
+      {
+        id: 'wf-1',
+        workspaceId: 'ws-a',
+        category: 'workflow',
+        title: 'Workflow run completed',
+        description: 'Completed workflow run: Lead Routing',
+        createdAt: isoTime,
+        isRead: false,
+      },
+    ]);
+
+    const { container } = render(
+      <I18nProvider i18n={i18n}>
+        <JotaiProvider store={store}>
+          <MemoryRouter>
+            <SidePanelNotificationsPage />
+          </MemoryRouter>
+        </JotaiProvider>
+      </I18nProvider>,
+    );
+
+    const timeEl = container.querySelector('time');
+
+    expect(timeEl).not.toBeNull();
+    expect(timeEl).toHaveAttribute('dateTime', isoTime);
+    expect(timeEl?.textContent).not.toBe(isoTime);
+
+    const allTab = screen.getByRole('tab', { name: 'All' });
+
+    fireEvent.keyDown(allTab, { key: 'End' });
+    expect(screen.getByRole('tab', { name: 'AI' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+
+    fireEvent.keyDown(screen.getByRole('tab', { name: 'AI' }), {
+      key: 'ArrowLeft',
+    });
+    expect(screen.getByRole('tab', { name: 'Workflows' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(screen.getByText('Workflow run completed')).toBeInTheDocument();
+
+    fireEvent.keyDown(screen.getByRole('tab', { name: 'Workflows' }), {
+      key: 'Home',
+    });
+    expect(screen.getByRole('tab', { name: 'All' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+  });
 });

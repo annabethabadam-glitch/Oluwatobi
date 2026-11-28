@@ -4,6 +4,10 @@ import {
   type NotificationCategory,
   type NotificationFilterTab,
 } from '@/notifications/types/NotificationItem';
+import {
+  formatNotificationTimestamp,
+  isIsoNotificationTimestamp,
+} from '@/notifications/utils/formatNotificationTimestamp';
 import { isSafeInternalNotificationPath } from '@/notifications/utils/notificationFilters';
 import { useSidePanelMenu } from '@/side-panel/hooks/useSidePanelMenu';
 import { styled } from '@linaria/react';
@@ -333,9 +337,14 @@ export const SidePanelNotificationsPage = () => {
 
                 <StyledFooterRow>
                   <span>
-                    {item.actorName
-                      ? `${item.actorName} · ${item.createdAt}`
-                      : item.createdAt}
+                    {item.actorName ? `${item.actorName} · ` : null}
+                    {isIsoNotificationTimestamp(item.createdAt) ? (
+                      <time dateTime={item.createdAt}>
+                        {formatNotificationTimestamp(item.createdAt)}
+                      </time>
+                    ) : (
+                      item.createdAt
+                    )}
                   </span>
                   {isSafeInternalNotificationPath(item.actionPath) && (
                     <Button

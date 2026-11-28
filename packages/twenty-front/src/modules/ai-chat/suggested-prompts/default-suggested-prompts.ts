@@ -4,6 +4,7 @@ import {
   IconBuildingSkyscraper,
   IconCheckbox,
   IconPlus,
+  IconSearch,
   IconSettingsAutomation,
   IconSparkles,
 } from 'twenty-ui/icon';
@@ -11,6 +12,14 @@ import {
 import { type SuggestedPrompt } from '@/ai-chat/suggested-prompts/types/SuggestedPrompt';
 
 export const DEFAULT_SUGGESTED_PROMPTS: SuggestedPrompt[] = [
+  {
+    id: 'crm-search',
+    label: msg`Search CRM`,
+    Icon: IconSearch,
+    prompts: [
+      msg`Search contacts, companies, opportunities, tasks, and notes for: `,
+    ],
+  },
   {
     id: 'account-brief',
     label: msg`Prepare account brief`,

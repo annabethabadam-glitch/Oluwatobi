@@ -4,6 +4,11 @@ import { isSafeInternalNotificationPath } from '@/notifications/utils/notificati
 import { isNonEmptyString } from '@sniptt/guards';
 
 const SAFE_RECORD_ID_PATTERN = /^[a-zA-Z0-9_-]{1,128}$/;
+const TERMINAL_WORKFLOW_RUN_STATUSES = new Set([
+  'COMPLETED',
+  'FAILED',
+  'STOPPED',
+]);
 
 export type ObjectRecordNotificationLabels = {
   taskAssignedTitle: string;
@@ -11,21 +16,28 @@ export type ObjectRecordNotificationLabels = {
   taskUpdatedTitle: string;
   opportunityCreatedTitle: string;
   opportunityUpdatedTitle: string;
+  workflowCompletedTitle: string;
+  workflowFailedTitle: string;
+  workflowStoppedTitle: string;
   untitledTaskLabel: string;
   untitledOpportunityLabel: string;
+  untitledWorkflowLabel: string;
   taskCreatedDescription: (title: string) => string;
   taskAssignedDescription: (title: string) => string;
   taskUpdatedDescription: (title: string) => string;
   opportunityCreatedDescription: (name: string) => string;
   opportunityStageChangedDescription: (name: string, stage: string) => string;
   opportunityUpdatedDescription: (name: string) => string;
+  workflowCompletedDescription: (name: string) => string;
+  workflowFailedDescription: (name: string) => string;
+  workflowStoppedDescription: (name: string) => string;
 };
 
 const clampNotificationText = (value: string, maxLength = 200): string =>
   value.length <= maxLength ? value : `${value.slice(0, maxLength - 3)}...`;
 
 const buildSafeRecordActionPath = (
-  objectNameSingular: 'task' | 'opportunity',
+  objectNameSingular: 'task' | 'opportunity' | 'workflowRun',
   recordId: unknown,
 ): string | undefined => {
   if (typeof recordId !== 'string' || !SAFE_RECORD_ID_PATTERN.test(recordId)) {
@@ -53,6 +65,26 @@ const readRecordLabel = (
   return fallback;
 };
 
+const readWorkflowRunStatus = ({
+  updatedFields,
+  record,
+}: {
+  updatedFields?: Array<Record<string, unknown>>;
+  record?: Record<string, unknown>;
+}): string | undefined => {
+  const updatedStatusEntry = updatedFields?.find(
+    (entry) => typeof entry.status === 'string',
+  );
+  const rawStatus =
+    typeof updatedStatusEntry?.status === 'string'
+      ? updatedStatusEntry.status
+      : typeof record?.status === 'string'
+        ? record.status
+        : undefined;
+
+  return rawStatus?.toUpperCase();
+};
+
 export const buildNotificationFromObjectRecordEvent = ({
   detail,
   labels,
@@ -66,7 +98,11 @@ export const buildNotificationFromObjectRecordEvent = ({
 }): NotificationItem | null => {
   const objectNameSingular = detail.objectMetadataItem?.nameSingular;
 
-  if (objectNameSingular !== 'task' && objectNameSingular !== 'opportunity') {
+  if (
+    objectNameSingular !== 'task' &&
+    objectNameSingular !== 'opportunity' &&
+    objectNameSingular !== 'workflowRun'
+  ) {
     return null;
   }
 
@@ -151,6 +187,107 @@ export const buildNotificationFromObjectRecordEvent = ({
       isRead: false,
       category: hasAssignmentChange ? 'assignment' : 'task_reminder',
       actionPath: buildSafeRecordActionPath('task', recordId),
+      workspaceId: workspaceId ?? undefined,
+    };
+  }
+
+  if (objectNameSingular === 'workflowRun') {
+    if (operation.type === 'create-one') {
+      const record = operation.createdRecord as Record<string, unknown>;
+      const status = readWorkflowRunStatus({ record });
+
+      if (
+        !isNonEmptyString(status) ||
+        !TERMINAL_WORKFLOW_RUN_STATUSES.has(status)
+      ) {
+        return null;
+      }
+
+      const recordId =
+        typeof record.id === 'string' && SAFE_RECORD_ID_PATTERN.test(record.id)
+          ? record.id
+          : `${Date.now()}`;
+      const runName = readRecordLabel(
+        record,
+        'name',
+        labels.untitledWorkflowLabel,
+      );
+
+      return {
+        id: clampNotificationText(`crm-workflow-run-${recordId}-${status}`),
+        title: clampNotificationText(
+          status === 'FAILED'
+            ? labels.workflowFailedTitle
+            : status === 'STOPPED'
+              ? labels.workflowStoppedTitle
+              : labels.workflowCompletedTitle,
+        ),
+        description: clampNotificationText(
+          status === 'FAILED'
+            ? labels.workflowFailedDescription(runName)
+            : status === 'STOPPED'
+              ? labels.workflowStoppedDescription(runName)
+              : labels.workflowCompletedDescription(runName),
+        ),
+        createdAt: nowIso,
+        isRead: false,
+        category: 'workflow',
+        actionPath: buildSafeRecordActionPath('workflowRun', record.id),
+        workspaceId: workspaceId ?? undefined,
+      };
+    }
+
+    const { recordId, updatedFields, updatedRecord } =
+      operation.result.updateInput;
+    const changedKeys = Array.from(
+      new Set(updatedFields.flatMap((entry) => Object.keys(entry))),
+    );
+
+    if (!changedKeys.includes('status')) {
+      return null;
+    }
+
+    const status = readWorkflowRunStatus({
+      updatedFields,
+      record: updatedRecord as Record<string, unknown> | undefined,
+    });
+
+    if (
+      !isNonEmptyString(status) ||
+      !TERMINAL_WORKFLOW_RUN_STATUSES.has(status)
+    ) {
+      return null;
+    }
+
+    const runName = readRecordLabel(
+      updatedRecord as Record<string, unknown> | undefined,
+      'name',
+      labels.untitledWorkflowLabel,
+    );
+    const safeRecordId = SAFE_RECORD_ID_PATTERN.test(recordId)
+      ? recordId
+      : `${Date.now()}`;
+
+    return {
+      id: clampNotificationText(`crm-workflow-run-${safeRecordId}-${status}`),
+      title: clampNotificationText(
+        status === 'FAILED'
+          ? labels.workflowFailedTitle
+          : status === 'STOPPED'
+            ? labels.workflowStoppedTitle
+            : labels.workflowCompletedTitle,
+      ),
+      description: clampNotificationText(
+        status === 'FAILED'
+          ? labels.workflowFailedDescription(runName)
+          : status === 'STOPPED'
+            ? labels.workflowStoppedDescription(runName)
+            : labels.workflowCompletedDescription(runName),
+      ),
+      createdAt: nowIso,
+      isRead: false,
+      category: 'workflow',
+      actionPath: buildSafeRecordActionPath('workflowRun', recordId),
       workspaceId: workspaceId ?? undefined,
     };
   }

@@ -24,8 +24,12 @@ export const NotificationEventsEffect = () => {
       taskUpdatedTitle: t`Task updated`,
       opportunityCreatedTitle: t`Opportunity created`,
       opportunityUpdatedTitle: t`Opportunity updated`,
+      workflowCompletedTitle: t`Workflow run completed`,
+      workflowFailedTitle: t`Workflow run failed`,
+      workflowStoppedTitle: t`Workflow run stopped`,
       untitledTaskLabel: t`Untitled task`,
       untitledOpportunityLabel: t`Untitled opportunity`,
+      untitledWorkflowLabel: t`Workflow run`,
       taskCreatedDescription: (title) => t`New task: ${title}`,
       taskAssignedDescription: (title) => t`Assignment updated for ${title}`,
       taskUpdatedDescription: (title) => t`Follow-up updated for ${title}`,
@@ -34,6 +38,10 @@ export const NotificationEventsEffect = () => {
         t`${name} moved to ${stage}`,
       opportunityUpdatedDescription: (name) =>
         t`Deal details updated for ${name}`,
+      workflowCompletedDescription: (name) =>
+        t`Completed workflow run: ${name}`,
+      workflowFailedDescription: (name) => t`Workflow run failed: ${name}`,
+      workflowStoppedDescription: (name) => t`Workflow run stopped: ${name}`,
     }),
     [t],
   );

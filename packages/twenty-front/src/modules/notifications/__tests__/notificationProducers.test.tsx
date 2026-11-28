@@ -21,8 +21,12 @@ const RECORD_LABELS = {
   taskUpdatedTitle: 'Task updated',
   opportunityCreatedTitle: 'Opportunity created',
   opportunityUpdatedTitle: 'Opportunity updated',
+  workflowCompletedTitle: 'Workflow run completed',
+  workflowFailedTitle: 'Workflow run failed',
+  workflowStoppedTitle: 'Workflow run stopped',
   untitledTaskLabel: 'Untitled task',
   untitledOpportunityLabel: 'Untitled opportunity',
+  untitledWorkflowLabel: 'Workflow run',
   taskCreatedDescription: (title: string) => `New task: ${title}`,
   taskAssignedDescription: (title: string) => `Assignment updated for ${title}`,
   taskUpdatedDescription: (title: string) => `Follow-up updated for ${title}`,
@@ -31,6 +35,10 @@ const RECORD_LABELS = {
     `${name} moved to ${stage}`,
   opportunityUpdatedDescription: (name: string) =>
     `Deal details updated for ${name}`,
+  workflowCompletedDescription: (name: string) =>
+    `Completed workflow run: ${name}`,
+  workflowFailedDescription: (name: string) => `Workflow run failed: ${name}`,
+  workflowStoppedDescription: (name: string) => `Workflow run stopped: ${name}`,
 };
 
 const TOOL_CALL_LABELS = {
@@ -133,6 +141,53 @@ describe('FLOW CRM live notification producers', () => {
     });
 
     expect(unsafeIdRecord?.actionPath).toBeUndefined();
+
+    const runningWorkflow = buildNotificationFromObjectRecordEvent({
+      detail: {
+        objectMetadataItem: makeMetadataItem('workflowRun'),
+        operation: {
+          type: 'update-one',
+          result: {
+            updateInput: {
+              recordId: 'wfr-1',
+              updatedFields: [{ status: 'RUNNING' }],
+              updatedRecord: { id: 'wfr-1', name: 'Deal Sync' },
+            },
+          },
+        },
+      },
+      labels: RECORD_LABELS,
+      workspaceId: 'ws-1',
+    });
+
+    expect(runningWorkflow).toBeNull();
+
+    const failedWorkflow = buildNotificationFromObjectRecordEvent({
+      detail: {
+        objectMetadataItem: makeMetadataItem('workflowRun'),
+        operation: {
+          type: 'update-one',
+          result: {
+            updateInput: {
+              recordId: 'wfr-1',
+              updatedFields: [{ status: 'FAILED' }],
+              updatedRecord: { id: 'wfr-1', name: 'Deal Sync' },
+            },
+          },
+        },
+      },
+      labels: RECORD_LABELS,
+      workspaceId: 'ws-1',
+    });
+
+    expect(failedWorkflow).toMatchObject({
+      id: 'crm-workflow-run-wfr-1-FAILED',
+      category: 'workflow',
+      title: 'Workflow run failed',
+      description: 'Workflow run failed: Deal Sync',
+      actionPath: '/object/workflowRun/wfr-1',
+      workspaceId: 'ws-1',
+    });
   });
 
   it('builds ai_confirmation notifications from pending AI approvals and asks', () => {
