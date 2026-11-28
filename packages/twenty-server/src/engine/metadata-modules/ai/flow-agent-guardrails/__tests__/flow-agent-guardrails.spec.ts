@@ -14,6 +14,7 @@ import { GetActivityHistoryTool } from 'src/engine/metadata-modules/ai/flow-agen
 import { GetCompanySummaryTool } from 'src/engine/metadata-modules/ai/flow-agent-guardrails/tools/get-company-summary.tool';
 import { GetContactSummaryTool } from 'src/engine/metadata-modules/ai/flow-agent-guardrails/tools/get-contact-summary.tool';
 import { GetTaskFollowupSummaryTool } from 'src/engine/metadata-modules/ai/flow-agent-guardrails/tools/get-task-followup-summary.tool';
+import { SearchCrmRecordsTool } from 'src/engine/metadata-modules/ai/flow-agent-guardrails/tools/search-crm-records.tool';
 
 const WORKSPACE_ID = '20202020-1c25-4d02-bf25-6aeccf7ea410';
 
@@ -252,12 +253,24 @@ describe('FLOW CRM agent guardrails and tools', () => {
       findRecordsService,
       auditService,
     );
+    const searchTool = new SearchCrmRecordsTool(
+      findRecordsService,
+      auditService,
+    );
 
     expect(salesTool).toBeInstanceOf(BaseTool);
     expect(taskTool).toBeInstanceOf(BaseTool);
     expect(activityTool).toBeInstanceOf(BaseTool);
     expect(contactTool).toBeInstanceOf(BaseTool);
     expect(companyTool).toBeInstanceOf(BaseTool);
+    expect(searchTool).toBeInstanceOf(BaseTool);
+
+    expect(
+      buildToolInputJsonSchemaOrThrow({
+        toolName: 'search_crm_records',
+        inputSchema: searchTool.inputSchema,
+      }),
+    ).toHaveProperty('type', 'object');
 
     expect(
       buildToolInputJsonSchemaOrThrow({
@@ -911,5 +924,146 @@ describe('FLOW CRM agent guardrails and tools', () => {
       task: true,
       note: true,
     });
+  });
+
+  it('rejects search_crm_records when workspace authContext mismatches and isolates per-object RBAC with sanitized hits', async () => {
+    const warnSpy = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+    jest.spyOn(Logger.prototype, 'log').mockImplementation();
+
+    const findRecordsService = {
+      execute: jest.fn(async ({ objectName }: { objectName: string }) => {
+        if (objectName === 'person') {
+          return {
+            success: true,
+            result: {
+              count: 1,
+              hasNextPage: false,
+              records: [
+                {
+                  id: 'p-1',
+                  name: { firstName: 'Ada\u202E', lastName: 'Lovelace' },
+                  emails: { primaryEmail: 'ada@acme.test' },
+                  jobTitle: 'VP Engineering Bearer jwt-token-abc',
+                  companyId: 'c-1',
+                },
+              ],
+            },
+            recordReferences: [
+              {
+                objectNameSingular: 'person',
+                recordId: 'p-1',
+                displayName: 'Ada Lovelace',
+              },
+            ],
+          };
+        }
+
+        if (objectName === 'company') {
+          return {
+            success: true,
+            result: {
+              count: 1,
+              hasNextPage: false,
+              records: [
+                {
+                  id: 'c-1',
+                  name: 'Acme Robotics',
+                  domainName: { primaryLinkUrl: 'https://acme.test' },
+                },
+              ],
+            },
+            recordReferences: [
+              {
+                objectNameSingular: 'company',
+                recordId: 'c-1',
+                displayName: 'Acme Robotics',
+              },
+            ],
+          };
+        }
+
+        return {
+          success: false,
+          error: 'Forbidden',
+        };
+      }),
+    } as unknown as FindRecordsService;
+
+    const tool = new SearchCrmRecordsTool(
+      findRecordsService,
+      new FlowAgentAuditService(),
+    );
+
+    const mismatched = await tool.execute({
+      input: { query: 'Acme', limitPerObject: 5 },
+      context: buildContext({
+        authContext: {
+          type: 'user',
+          workspace: { id: 'other-workspace' },
+        } as unknown as WorkspaceAuthContext,
+      }),
+    });
+
+    expect(mismatched.success).toBe(false);
+    expect(mismatched.error).toBe('UNAUTHORIZED');
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+    expect(findRecordsService.execute).not.toHaveBeenCalled();
+
+    const searchResult = await tool.execute({
+      input: {
+        query: '100%_acme\\',
+        objectNames: ['person', 'company', 'opportunity', 'person'],
+        limitPerObject: 5,
+      },
+      context: buildContext(),
+    });
+
+    expect(searchResult.success).toBe(true);
+    expect(findRecordsService.execute).toHaveBeenCalledTimes(3);
+    expect(findRecordsService.execute).toHaveBeenCalledWith(
+      expect.objectContaining({
+        objectName: 'company',
+        shouldBuildEffectiveSelectFields: true,
+        filter: {
+          or: [
+            { name: { ilike: '%100\\%\\_acme\\\\%' } },
+            {
+              domainName: {
+                primaryLinkUrl: { ilike: '%100\\%\\_acme\\\\%' },
+              },
+            },
+          ],
+        },
+      }),
+    );
+
+    const payload = searchResult.result as {
+      securityNotice: string;
+      totalReturnedCount: number;
+      readableByObject: Record<string, boolean>;
+      resultsByObject: Record<
+        string,
+        {
+          returnedCount: number;
+          records: Array<{ label: string; jobTitle?: string }>;
+        }
+      >;
+    };
+
+    expect(payload.securityNotice).toContain('untrusted data');
+    expect(payload.totalReturnedCount).toBe(2);
+    expect(payload.readableByObject).toEqual({
+      person: true,
+      company: true,
+      opportunity: false,
+    });
+    expect(payload.resultsByObject.person.records[0].label).toBe(
+      'Ada Lovelace',
+    );
+    expect(payload.resultsByObject.person.records[0].jobTitle).not.toContain(
+      'jwt-token-abc',
+    );
+    expect(payload.resultsByObject.opportunity.returnedCount).toBe(0);
+    expect(searchResult.recordReferences).toHaveLength(2);
   });
 });

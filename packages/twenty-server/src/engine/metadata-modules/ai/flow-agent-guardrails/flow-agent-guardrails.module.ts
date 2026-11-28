@@ -8,6 +8,7 @@ import { GetActivityHistoryTool } from 'src/engine/metadata-modules/ai/flow-agen
 import { GetCompanySummaryTool } from 'src/engine/metadata-modules/ai/flow-agent-guardrails/tools/get-company-summary.tool';
 import { GetContactSummaryTool } from 'src/engine/metadata-modules/ai/flow-agent-guardrails/tools/get-contact-summary.tool';
 import { GetTaskFollowupSummaryTool } from 'src/engine/metadata-modules/ai/flow-agent-guardrails/tools/get-task-followup-summary.tool';
+import { SearchCrmRecordsTool } from 'src/engine/metadata-modules/ai/flow-agent-guardrails/tools/search-crm-records.tool';
 
 @Module({
   imports: [RecordCrudModule, WorkspaceManyOrAllFlatEntityMapsCacheModule],
@@ -18,6 +19,7 @@ import { GetTaskFollowupSummaryTool } from 'src/engine/metadata-modules/ai/flow-
     GetCompanySummaryTool,
     GetContactSummaryTool,
     GetTaskFollowupSummaryTool,
+    SearchCrmRecordsTool,
   ],
   exports: [FlowAgentAuditService],
 })
