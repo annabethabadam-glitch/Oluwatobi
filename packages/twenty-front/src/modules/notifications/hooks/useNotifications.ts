@@ -75,11 +75,21 @@ export const useNotifications = () => {
 
   const addNotification = useCallback(
     (notification: NotificationItem) => {
+      if (
+        notification.id.trim().length === 0 ||
+        notification.title.trim().length === 0
+      ) {
+        return;
+      }
+
       setNotifications((previous) =>
         prependNotification(previous, {
           ...notification,
+          id: notification.id.trim().slice(0, 240),
+          title: notification.title.trim().slice(0, 240),
+          description: notification.description.slice(0, 240),
           actionPath: isSafeInternalNotificationPath(notification.actionPath)
-            ? notification.actionPath
+            ? notification.actionPath.slice(0, 240)
             : undefined,
           workspaceId: notification.workspaceId ?? workspaceId ?? undefined,
         }),

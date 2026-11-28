@@ -1,5 +1,6 @@
 import { MediaAccessIndicator } from '@/media-access/components/MediaAccessIndicator';
 import { NotificationBellButton } from '@/notifications/components/NotificationBellButton';
+import { NotificationEventsEffect } from '@/notifications/components/NotificationEventsEffect';
 import { APP_HEADER_HEIGHT } from '@/ui/layout/constants/AppHeaderHeight';
 import { styled } from '@linaria/react';
 import { LightIconButton } from 'twenty-ui/components/input';
@@ -89,6 +90,7 @@ export const NavigationDrawerHeader = () => {
 
   return (
     <StyledContainer>
+      <NotificationEventsEffect />
       <StyledHeaderRow>
         <StyledWorkspaceDropdownContainer>
           {shouldShowCloseSettingsButton ? (

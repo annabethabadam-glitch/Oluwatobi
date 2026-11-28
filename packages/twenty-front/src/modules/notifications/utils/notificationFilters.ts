@@ -106,10 +106,11 @@ export const dismissNotification = (
 export const prependNotification = (
   notifications: NotificationItem[],
   nextItem: NotificationItem,
-): NotificationItem[] => [
-  nextItem,
-  ...notifications.filter((existing) => existing.id !== nextItem.id),
-];
+): NotificationItem[] =>
+  [
+    nextItem,
+    ...notifications.filter((existing) => existing.id !== nextItem.id),
+  ].slice(0, MAX_STORED_NOTIFICATIONS);
 
 export const isSafeInternalNotificationPath = (
   actionPath: string | undefined,

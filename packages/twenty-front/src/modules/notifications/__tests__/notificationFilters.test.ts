@@ -177,4 +177,19 @@ describe('notificationFilters', () => {
     expect(isValidNotificationArray([{ id: 'incomplete' }])).toBe(false);
     expect(isValidNotificationArray('not-an-array')).toBe(false);
   });
+
+  it('caps prepended notifications at 200 items so storage stays valid', () => {
+    const existing = Array.from({ length: 200 }, (_, index) =>
+      makeNotification({ id: `old-${index}` }),
+    );
+    const updated = prependNotification(
+      existing,
+      makeNotification({ id: 'newest', title: 'Newest event' }),
+    );
+
+    expect(updated).toHaveLength(200);
+    expect(updated[0].id).toBe('newest');
+    expect(updated[updated.length - 1].id).toBe('old-198');
+    expect(isValidNotificationArray(updated)).toBe(true);
+  });
 });
