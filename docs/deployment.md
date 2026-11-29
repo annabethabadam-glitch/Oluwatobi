@@ -2,10 +2,11 @@
 
 **Applies to:** `annabethabadam-glitch/Oluwatobi` (`twenty-front`, `twenty-server`, `twenty-shared`, `twenty-docker`, `.github/workflows`)
 
-This runbook covers two environments that cannot run directly inside the memory-constrained, database-less sandbox:
+This runbook covers three deployment paths that cannot run end-to-end inside the memory-constrained, database-less sandbox:
 
 1. **Local Development & Self-Hosted Docker Stack** (`Postgres 16` + `Redis 7` + `twenty-server` + `worker` + `twenty-front`)
-2. **GitHub Actions CI on a Fork** (`annabethabadam-glitch/Oluwatobi`)
+2. **Railway Production Deployment** (`Dockerfile.railway`, `railway.toml`, `railway.server.toml`, `railway.worker.toml`, `.github/workflows/cd-ghcr-railway.yaml`)
+3. **GitHub Actions CI on a Fork** (`annabethabadam-glitch/Oluwatobi`)
 
 ---
 
@@ -107,17 +108,91 @@ TAG=local docker compose -f packages/twenty-docker/docker-compose.yml up -d
 
 ---
 
-## 3. Enabling GitHub Actions CI on the Fork (`annabethabadam-glitch/Oluwatobi`)
+## 3. Railway Production Deployment (`server` + `worker` + `Postgres` + `Redis`)
+
+FLOW CRM includes Railway-specific production packaging in the repository root so Railway builds the `twenty` (`server` + built `twenty-front`) production target instead of the `twenty-app-dev` final stage in `packages/twenty-docker/twenty/Dockerfile`:
+
+| File | Purpose |
+| --- | --- |
+| `Dockerfile.railway` | Multi-stage production build (`twenty` target: `twenty-server` + `twenty-front` static bundle) with `/app/railway-entrypoint.sh` |
+| `railway.toml` | Default Railway config (`DOCKERFILE` -> `Dockerfile.railway`, `ON_FAILURE` restart policy) |
+| `railway.server.toml` | Config-as-code for the **Server** service (`healthcheckPath = "/healthz"`, `healthcheckTimeout = 300`) |
+| `railway.worker.toml` | Config-as-code for the **Worker** service (`startCommand = "/app/railway-entrypoint.sh yarn worker:prod"`, no HTTP healthcheck) |
+| `.github/workflows/cd-ghcr-railway.yaml` | Optional GitHub Actions workflow pushing `ghcr.io/<owner>/oluwatobi:latest` on `main` pushes or manual dispatch |
+
+What `/app/railway-entrypoint.sh` automatically handles on Railway:
+
+- Maps Railway's injected `PORT` to `NODE_PORT` when `NODE_PORT` is unset (Twenty's NestJS entrypoint listens on `NODE_PORT`, not `PORT`).
+- Falls back `DATABASE_URL` to `PG_DATABASE_URL` if only `DATABASE_URL` is configured.
+- Appends `?family=0` to `*.railway.internal` `REDIS_URL` / `REDIS_QUEUE_URL` values so `ioredis` connects over Railway's IPv6 private network.
+- Waits up to `60s` for PostgreSQL readiness before running migrations (`DISABLE_DB_MIGRATIONS != "true"`).
+
+### 3.1 Provision Services in One Railway Project
+
+1. **PostgreSQL** — Add Railway's managed **PostgreSQL** database service.
+2. **Redis** — Add Railway's managed **Redis** database service.
+3. **Server (`flow-crm-server`)** — Add a service from GitHub repo `annabethabadam-glitch/Oluwatobi` (or from `ghcr.io/annabethabadam-glitch/oluwatobi:latest` if using the GHCR CD workflow below).
+   - **Config File Path** (Service Settings → Deploy): `/railway.server.toml`
+   - **Networking**: Generate a Railway Public Domain (or attach your custom domain).
+   - **Persistent Storage**: Prefer `STORAGE_TYPE=S3` (S3 or Cloudflare R2) in multi-service deployments, or mount a Railway Volume at `/app/packages/twenty-server/.local-storage` for single-server `STORAGE_TYPE=local`.
+4. **Worker (`flow-crm-worker`)** — Add a second service from the same GitHub repo or GHCR image.
+   - **Config File Path** (Service Settings → Deploy): `/railway.worker.toml`
+   - No public domain is needed for the worker.
+
+> **Build Memory Tip:** Building `twenty-front` (`vite build` + Linaria) inside Railway's container builder can approach `6 GB` RAM (`FRONT_BUILD_MAX_OLD_SPACE_SIZE=6144` default in `Dockerfile.railway`). If your Railway plan has tighter build memory, run **Actions → CD Build & Push GHCR Image (Railway)** (`cd-ghcr-railway.yaml`) on GitHub (`16 GiB` standard runner) and deploy the resulting `ghcr.io/annabethabadam-glitch/oluwatobi:latest` image on both Railway services instead.
+
+### 3.2 Required Railway Environment Variables
+
+Generate secrets locally first:
+
+```bash
+openssl rand -base64 32   # APP_SECRET
+openssl rand -base64 32   # ENCRYPTION_KEY
+```
+
+Set these variables on **`flow-crm-server`**:
+
+```env
+PG_DATABASE_URL=${{Postgres.DATABASE_URL}}
+REDIS_URL=${{Redis.REDIS_URL}}
+SERVER_URL=https://${{RAILWAY_PUBLIC_DOMAIN}}
+APP_SECRET=<generated-base64-32>
+ENCRYPTION_KEY=<generated-base64-32>
+DISABLE_DB_MIGRATIONS=false
+DISABLE_CRON_JOBS_REGISTRATION=false
+STORAGE_TYPE=local
+OPENAI_API_KEY=<server-only-openai-key>
+```
+
+Set these variables on **`flow-crm-worker`** (use the **same** `APP_SECRET`, `ENCRYPTION_KEY`, `PG_DATABASE_URL`, `REDIS_URL`, `STORAGE_*`, and `OPENAI_API_KEY` as `flow-crm-server`):
+
+```env
+PG_DATABASE_URL=${{Postgres.DATABASE_URL}}
+REDIS_URL=${{Redis.REDIS_URL}}
+SERVER_URL=https://${{flow-crm-server.RAILWAY_PUBLIC_DOMAIN}}
+APP_SECRET=<same-generated-base64-32>
+ENCRYPTION_KEY=<same-generated-base64-32>
+DISABLE_DB_MIGRATIONS=true
+DISABLE_CRON_JOBS_REGISTRATION=true
+STORAGE_TYPE=local
+OPENAI_API_KEY=<server-only-openai-key>
+```
+
+> **Railway Postgres SSL note:** Over Railway's internal network (`postgres.railway.internal`), leave `PG_SSL_ALLOW_SELF_SIGNED` unset (`false`). Only set `PG_SSL_ALLOW_SELF_SIGNED=true` if connecting over an external TLS database URL (`*.proxy.rlwy.net` or managed Postgres requiring self-signed certs).
+
+---
+
+## 4. Enabling GitHub Actions CI on the Fork (`annabethabadam-glitch/Oluwatobi`)
 
 GitHub disables Actions workflows by default on new repository forks, and several upstream Twenty workflows target hosted larger-runner labels (`ubuntu-latest-8-cores`, `ubuntu-latest-2-cores`) that are only provisioned on GitHub Enterprise/Team plans or configured runners.
 
-### 3.1 Enable Actions in Repository Settings
+### 4.1 Enable Actions in Repository Settings
 
 1. Open `https://github.com/annabethabadam-glitch/Oluwatobi/actions`.
 2. Click **"I understand my workflows, go ahead and enable them"** (or under **Settings → Actions → General**, select **Allow all actions and reusable workflows**).
 3. Push a new commit or re-open / synchronize PR `#1` (`arena/4988e71d-oluwatobi`) to trigger PR checks.
 
-### 3.2 Runner Labels on Personal Forks
+### 4.2 Runner Labels on Personal Forks
 
 Before enabling full CI on PRs, audit runner availability in your fork:
 
@@ -126,7 +201,7 @@ Before enabling full CI on PRs, audit runner availability in your fork:
   - larger GitHub runners / self-hosted runners with matching labels are configured, **or**
   - fork-specific workflow runner labels are adjusted to `ubuntu-latest` (matching your runner quota).
 
-### 3.3 Full Quality Gates Outside Memory-Constrained Sandboxes
+### 4.3 Full Quality Gates Outside Memory-Constrained Sandboxes
 
 Run the complete checks in CI or on a host with `>= 8–16 GiB` RAM (and Postgres 16 + Redis 7 for integration suites):
 
