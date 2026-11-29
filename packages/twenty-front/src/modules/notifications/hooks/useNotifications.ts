@@ -20,7 +20,9 @@ import { useCallback, useMemo } from 'react';
 
 export const useNotifications = () => {
   const [notifications, setNotifications] = useAtomState(notificationsState);
-  const [activeFilter, setActiveFilter] = useAtomState(notificationFilterState);
+  const [notificationFilter, setNotificationFilter] = useAtomState(
+    notificationFilterState,
+  );
   const currentWorkspace = useAtomStateValue(currentWorkspaceState);
   const workspaceId = currentWorkspace?.id ?? null;
 
@@ -28,10 +30,10 @@ export const useNotifications = () => {
     () =>
       filterNotifications({
         notifications,
-        filter: activeFilter,
+        filter: notificationFilter,
         workspaceId,
       }),
-    [activeFilter, notifications, workspaceId],
+    [notificationFilter, notifications, workspaceId],
   );
 
   const allWorkspaceNotifications = useMemo(
@@ -100,16 +102,16 @@ export const useNotifications = () => {
 
   const setFilter = useCallback(
     (nextFilter: NotificationFilterTab) => {
-      setActiveFilter(nextFilter);
+      setNotificationFilter(nextFilter);
     },
-    [setActiveFilter],
+    [setNotificationFilter],
   );
 
   return {
     notifications: filteredNotifications,
     allNotificationsCount: allWorkspaceNotifications.length,
     unreadCount,
-    activeFilter,
+    activeFilter: notificationFilter,
     setFilter,
     markAsRead,
     markAllAsRead,

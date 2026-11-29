@@ -102,7 +102,7 @@ describe('AgentToolsetService', () => {
       PROPOSE_TOOL_CALL_TOOL_NAME,
     );
 
-    const executeTool = toolset.tools[EXECUTE_TOOL_TOOL_NAME] as {
+    const executeTool = toolset.tools[EXECUTE_TOOL_TOOL_NAME] as unknown as {
       execute: (input: {
         toolName: string;
         arguments: Record<string, unknown>;
@@ -188,7 +188,7 @@ describe('AgentToolsetService', () => {
 
     const executeToolInteractive = interactiveCatalogToolset.tools[
       EXECUTE_TOOL_TOOL_NAME
-    ] as {
+    ] as unknown as {
       execute: (input: {
         toolName: string;
         arguments: Record<string, unknown>;
@@ -222,7 +222,7 @@ describe('AgentToolsetService', () => {
 
     const executeToolHeadless = headlessToolset.tools[
       EXECUTE_TOOL_TOOL_NAME
-    ] as {
+    ] as unknown as {
       execute: (input: {
         toolName: string;
         arguments: Record<string, unknown>;

@@ -1,6 +1,6 @@
 import { useLingui } from '@lingui/react/macro';
 import { styled } from '@linaria/react';
-import { type ReactNode, useEffect, useMemo, useRef } from 'react';
+import { type ReactNode, useEffect, useMemo } from 'react';
 import { themeCssVariables } from 'twenty-ui/theme';
 
 import { useAiChatInstanceOrThrow } from '@/ai-chat/hooks/useAiChatInstanceOrThrow';
@@ -8,10 +8,12 @@ import { AiChatPendingToolCallRequests } from '@/ai-chat/tool-calls/components/A
 import { useAiChatPendingToolCalls } from '@/ai-chat/tool-calls/hooks/useAiChatPendingToolCalls';
 import { currentWorkspaceState } from '@/auth/states/currentWorkspaceState';
 import { useNotifications } from '@/notifications/hooks/useNotifications';
+import { notifiedToolCallKeysState } from '@/notifications/states/notifiedToolCallKeysState';
 import {
   buildNotificationFromPendingToolCall,
   type PendingToolCallNotificationLabels,
 } from '@/notifications/utils/buildNotificationFromPendingToolCall';
+import { useAtomState } from '@/ui/utilities/state/jotai/hooks/useAtomState';
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 
 const StyledInputStack = styled.div`
@@ -47,7 +49,9 @@ export const AiChatPendingAskGate = ({
   const { addNotification } = useNotifications();
   const currentWorkspace = useAtomStateValue(currentWorkspaceState);
   const workspaceId = currentWorkspace?.id ?? null;
-  const notifiedToolCallKeysRef = useRef<Set<string>>(new Set());
+  const [notifiedToolCallKeys, setNotifiedToolCallKeys] = useAtomState(
+    notifiedToolCallKeysState,
+  );
 
   const labels = useMemo<PendingToolCallNotificationLabels>(
     () => ({
@@ -71,10 +75,12 @@ export const AiChatPendingAskGate = ({
   );
 
   useEffect(() => {
+    const newKeysToRecord: string[] = [];
+
     for (const pendingToolCall of pendingToolCalls) {
       const notificationKey = `${threadId ?? 'active'}:${pendingToolCall.toolCallId}`;
 
-      if (notifiedToolCallKeysRef.current.has(notificationKey)) {
+      if (notifiedToolCallKeys.includes(notificationKey)) {
         continue;
       }
 
@@ -86,11 +92,25 @@ export const AiChatPendingAskGate = ({
       });
 
       if (notification !== null) {
-        notifiedToolCallKeysRef.current.add(notificationKey);
+        newKeysToRecord.push(notificationKey);
         addNotification(notification);
       }
     }
-  }, [addNotification, labels, pendingToolCalls, threadId, workspaceId]);
+
+    if (newKeysToRecord.length > 0) {
+      setNotifiedToolCallKeys((previous) =>
+        Array.from(new Set([...previous, ...newKeysToRecord])).slice(-500),
+      );
+    }
+  }, [
+    addNotification,
+    labels,
+    notifiedToolCallKeys,
+    pendingToolCalls,
+    setNotifiedToolCallKeys,
+    threadId,
+    workspaceId,
+  ]);
 
   return (
     <StyledInputStack>

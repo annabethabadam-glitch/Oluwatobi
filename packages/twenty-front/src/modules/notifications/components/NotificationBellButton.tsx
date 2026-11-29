@@ -14,7 +14,7 @@ const StyledBellWrapper = styled.div`
   position: relative;
 `;
 
-const StyledUnreadBadge = styled(Badge)`
+const StyledUnreadBadgeContainer = styled.div`
   pointer-events: none;
   position: absolute;
   right: -${themeCssVariables.spacing['0.5']};
@@ -48,9 +48,11 @@ export const NotificationBellButton = ({
         <IconBell />
       </LightIconButton>
       {unreadCount > 0 && (
-        <StyledUnreadBadge size="xs" color="accent" shape="pill">
-          {unreadCount > 99 ? doNotTranslate('99+') : unreadCount}
-        </StyledUnreadBadge>
+        <StyledUnreadBadgeContainer>
+          <Badge size="xs" color="accent" shape="pill">
+            {unreadCount > 99 ? doNotTranslate('99+') : unreadCount}
+          </Badge>
+        </StyledUnreadBadgeContainer>
       )}
     </StyledBellWrapper>
   );

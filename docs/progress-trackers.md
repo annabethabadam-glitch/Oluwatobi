@@ -3,7 +3,7 @@
 Implementation Status and Delivery Tracking | Version 1.0
 
 - **Document:** `progress-trackers.md`
-- **Status:** Active Tracking Record (Updated 2026-11-28 — Cross-Object `search_crm_records` Tool, Workflow Run Notifications & SDK Bundle Alignment Complete)
+- **Status:** Active Tracking Record (Updated 2026-11-28 — PR #1 CI Audit & `server-lint-typecheck` / `twenty-front` Lint/Typecheck Remediation Complete)
 - **Applies to:** All FLOW CRM implementation work
 
 **Purpose:** Provide a reliable, evidence-based way to track FLOW CRM tasks, milestones, blockers, testing, risks, and implementation decisions without confusing planned work with completed work.
@@ -78,7 +78,7 @@ The seven foundational specification PDFs have been converted into Markdown unde
 | `SETUP-001` | Dependency install & core package builds | `Done` | Installed `node_modules` via `yarn --immutable` with npm registry + Node 22 constraint bypass; built `twenty-shared`, `twenty-ui`, `twenty-oxlint-rules`, `twenty-front-component-renderer`, `twenty-emails`, `twenty-client-sdk`, `twenty-sdk`. |
 | `SETUP-002` | `twenty-front` Vite preview host fix | `Done` | Updated `packages/twenty-front/vite.config.ts` to support `VITE_ALLOWED_HOSTS` and `E2B_SANDBOX=true`; verified `vite --port 3001` responds HTTP 200 for `*.e2b.app` host header. |
 
-### 4.1 Implementation Task Tracker (`FLOW-001`–`FLOW-018`)
+### 4.1 Implementation Task Tracker (`FLOW-001`–`FLOW-019`)
 
 | Task ID | Title | Phase | Module | Priority | Status | Implementation / Verification Evidence | Updated |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -100,6 +100,7 @@ The seven foundational specification PDFs have been converted into Markdown unde
 | `FLOW-016` | Read-only RBAC-scoped `search_crm_records` tool + `Search CRM` suggested prompt | Phase 5C / 5D | `twenty-server` (`flow-agent-guardrails`), `twenty-front` (`ai-chat`) | P1 | `Done` | Added `SearchCrmRecordsTool` (`search_crm_records`) in `FlowAgentGuardrailsModule` querying `person`, `company`, `opportunity`, `task`, and `note` via `FindRecordsService` with `shouldBuildEffectiveSelectFields: true`, escaped `ilike` wildcards, per-object `readableByObject` RBAC isolation, untrusted-data sanitization, redacted JSON audit logs, updated persona prompts, and `crm-search` prompt in `default-suggested-prompts.ts`; `126/126` AI/tool suites (`774/774` tests) & SWC `nest build` (`11,160` files) PASS. | 2026-11-28 |
 | `FLOW-017` | `workflowRun` terminal notifications, semantic ISO `<time>` formatting & keyboard tab coverage | Phase 3E / 4 | `twenty-front` (`notifications`, `side-panel`) | P1 | `Done` | Extended `buildNotificationFromObjectRecordEvent` & `NotificationEventsEffect` to emit `'workflow'` notifications on terminal `workflowRun` runs (`COMPLETED`/`FAILED`/`STOPPED`) while ignoring `RUNNING`/`ENQUEUED`; added `formatNotificationTimestamp.ts` + `<time dateTime=...>` rendering in `SidePanelNotificationsPage.tsx`; verified full `ArrowRight`/`ArrowLeft`/`Home`/`End` tab navigation & `14/14` frontend Jest suites (`79/79` tests) + Vite `HTTP 200` PASS. | 2026-11-28 |
 | `FLOW-018` | Sync `front-component-sdk-module.json` with `SidePanelPages.Notifications` for `CI SDK` | Build / CI | `twenty-sdk`, `twenty-server` (`ai-front-component`) | P1 | `Done` | Regenerated `packages/twenty-server/src/engine/metadata-modules/ai/ai-front-component/constants/generated/front-component-sdk-module.json` via `packages/twenty-sdk/scripts/build-ai-front-component-sdk.ts` so `SidePanelPages.Notifications` aligns across `twenty-shared` and `twenty-sdk`; `twenty-sdk` `vitest.unit.config.ts` (`71/71` files, `562/562` tests including `ai-sdk.spec.ts`) and `twenty-server` `ai-front-component` Jest (`12/12` suites, `116/116` tests) PASS. | 2026-11-28 |
+| `FLOW-019` | PR #1 CI failure diagnosis & `server-lint-typecheck` / frontend oxlint remediation | Build / CI | `twenty-server` (`ai-agent-execution`), `twenty-front` (`notifications`, `ai-chat`) | P0 | `Done` | Diagnosed `CI Server` `server-lint-typecheck` (`JOB_ID=141102925226`) via stubbed `tsc` check across all changed server files: fixed 3 `TS2352` direct casts (`as unknown as ...`) in `agent-toolset.service.spec.ts` (`SERVER_TSC_EXIT=0`). Also audited all changed frontend files against `twenty-oxlint-rules` + `.oxlintrc.json`: fixed `twenty/matching-state-variable` in `useNotifications.ts` (`[notificationFilter, setNotificationFilter]`), replaced `useRef<Set<string>>` (`twenty/no-state-useref`) in `AiChatPendingAskGate.tsx` with Jotai `notifiedToolCallKeysState`, and replaced `styled(Badge)` (`twenty/no-twenty-ui-override`) in `NotificationBellButton.tsx` with `StyledUnreadBadgeContainer`; verified `oxfmt` (`14,017` server / `13,079` front files), Jest (`3/3` server suites `22/22` tests; `6/6` front suites `28/28` tests), `twenty-shared`/`twenty-emails` `tsgo`, and `twenty-server` SWC `nest build` + `lingui extract`. | 2026-11-28 |
 
 ---
 
