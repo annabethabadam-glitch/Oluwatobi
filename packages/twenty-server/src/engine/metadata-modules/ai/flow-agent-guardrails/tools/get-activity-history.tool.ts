@@ -2,7 +2,7 @@ import { Optional } from '@nestjs/common';
 import { isNonEmptyString } from '@sniptt/guards';
 import { sanitizeTextForAgentAudit, ToolCategory } from 'twenty-shared/ai';
 import { OrderByDirection } from 'twenty-shared/types';
-import { isDefined } from 'twenty-shared/utils';
+import { isDefined, isPlainObject } from 'twenty-shared/utils';
 import { z } from 'zod';
 
 import { FindRecordsService } from 'src/engine/core-modules/record-crud/services/find-records.service';
@@ -171,7 +171,9 @@ export class GetActivityHistoryTool extends BaseTool<
 
       const canReadTargetRecord =
         isDefined(targetCheck.result) &&
-        targetCheck.result.records.some((record) => record.id === targetId);
+        targetCheck.result.records.some(
+          (record) => isPlainObject(record) && record.id === targetId,
+        );
 
       if (!canReadTargetRecord) {
         this.auditService.logToolExecution({
@@ -310,7 +312,7 @@ export class GetActivityHistoryTool extends BaseTool<
 
       if (verificationResult.success && isDefined(verificationResult.result)) {
         for (const record of verificationResult.result.records) {
-          if (isNonEmptyString(record.id)) {
+          if (isPlainObject(record) && isNonEmptyString(record.id)) {
             readableSet.add(record.id);
           }
         }
