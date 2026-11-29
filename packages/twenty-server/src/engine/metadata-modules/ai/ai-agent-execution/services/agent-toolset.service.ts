@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 
 import { type ToolSet } from 'ai';
 import {
@@ -7,8 +7,12 @@ import {
   PROPOSE_TOOL_CALL_TOOL_NAME,
   type ProposeToolCallToolInput,
   REQUEST_FORM_TOOL_NAME,
+  requiresSensitiveActionConfirmation,
+  sanitizeTextForAgentAudit,
+  type SensitiveToolDescriptorMeta,
   type ToolCategory,
 } from 'twenty-shared/ai';
+import { isDefined } from 'twenty-shared/utils';
 
 import { ToolRegistryService } from 'src/engine/core-modules/tool-provider/services/tool-registry.service';
 import {
@@ -83,6 +87,8 @@ type RegistryToolset = {
 
 @Injectable()
 export class AgentToolsetService {
+  private readonly logger = new Logger(AgentToolsetService.name);
+
   constructor(
     private readonly toolRegistry: ToolRegistryService,
     private readonly aiModelConfigService: AiModelConfigService,
@@ -100,7 +106,7 @@ export class AgentToolsetService {
     extraTools = {},
   }: AgentToolsetInput): Promise<AgentToolset> {
     const { directTools, metaTools, toolCatalog, isToolAllowed } =
-      await this.buildRegistryToolset(registryAccess);
+      await this.buildRegistryToolset(registryAccess, canAskHumans);
 
     const resolveProposal = async (
       input: ProposeToolCallToolInput,
@@ -117,10 +123,17 @@ export class AgentToolsetService {
             ? this.toolRegistry.findCatalogEntry(toolName, toolContext)
             : toolCatalog.find((entry) => entry.name === toolName);
         },
-        executeTool: async ({ toolName, args }) =>
-          isToolAllowed(toolName)
+        executeTool: async ({ toolName, args }) => {
+          const isAllowedProposalRead =
+            isToolAllowed(toolName) &&
+            (toolName.startsWith('find_one_') ||
+              toolName === 'inspect_front_component') &&
+            !requiresSensitiveActionConfirmation(toolName).requiresConfirmation;
+
+          return isAllowedProposalRead
             ? this.toolRegistry.resolveAndExecute(toolName, args, toolContext)
-            : buildToolNotAvailableOutput(toolName),
+            : buildToolNotAvailableOutput(toolName);
+        },
       });
 
     const pausingTools: ToolSet = {
@@ -164,6 +177,7 @@ export class AgentToolsetService {
 
   private async buildRegistryToolset(
     registryAccess: AgentRegistryAccess,
+    canAskHumans: boolean,
   ): Promise<RegistryToolset> {
     if (registryAccess.type === 'none') {
       return {
@@ -193,10 +207,28 @@ export class AgentToolsetService {
         );
         const isToolAllowed = (toolName: string) =>
           !excludedToolNames.has(toolName);
+        const catalogMetaByName = new Map<string, SensitiveToolDescriptorMeta>(
+          toolCatalog.map((entry) => [
+            entry.name,
+            {
+              isDestructive: entry.isDestructive,
+              hasApproval: isDefined(entry.approval),
+            },
+          ]),
+        );
+        const safePreloadedToolNames = preloadedToolNames.filter(
+          (toolName) =>
+            isToolAllowed(toolName) &&
+            (!canAskHumans ||
+              !requiresSensitiveActionConfirmation(
+                toolName,
+                catalogMetaByName.get(toolName),
+              ).requiresConfirmation),
+        );
 
         return {
           directTools: await this.toolRegistry.getToolsByName(
-            preloadedToolNames.filter(isToolAllowed),
+            safePreloadedToolNames,
             toolContext,
             {
               shouldAddChatReferences: true,
@@ -209,6 +241,8 @@ export class AgentToolsetService {
               toolContext,
               isToolAllowed,
               shouldAddChatReferences: true,
+              requireConfirmationForSensitiveTools: canAskHumans,
+              getToolMetadata: (toolName) => catalogMetaByName.get(toolName),
             }),
             [LOAD_SKILL_TOOL_NAME]: createLoadSkillTool(
               (skillNames) =>
@@ -241,6 +275,15 @@ export class AgentToolsetService {
         const catalogToolNames = new Set(
           toolCatalog.map((entry) => entry.name),
         );
+        const catalogMetaByName = new Map<string, SensitiveToolDescriptorMeta>(
+          toolCatalog.map((entry) => [
+            entry.name,
+            {
+              isDestructive: entry.isDestructive,
+              hasApproval: isDefined(entry.approval),
+            },
+          ]),
+        );
         const isToolAllowed = (toolName: string) =>
           catalogToolNames.has(toolName);
 
@@ -250,6 +293,8 @@ export class AgentToolsetService {
             toolContext,
             isToolAllowed,
             shouldAddChatReferences: false,
+            requireConfirmationForSensitiveTools: canAskHumans,
+            getToolMetadata: (toolName) => catalogMetaByName.get(toolName),
           }),
           toolCatalog,
           isToolAllowed,
@@ -263,7 +308,13 @@ export class AgentToolsetService {
           },
           {
             categories: [...registryAccess.categories],
-            isToolOffered: registryAccess.isToolOffered,
+            isToolOffered: (tool) =>
+              registryAccess.isToolOffered(tool) &&
+              (!canAskHumans ||
+                !requiresSensitiveActionConfirmation(tool.name, {
+                  isDestructive: tool.isDestructive,
+                  hasApproval: isDefined(tool.approval),
+                }).requiresConfirmation),
           },
         );
         // the context lacks the explicit grants the tools were built with, so calls stay within them
@@ -284,10 +335,16 @@ export class AgentToolsetService {
     toolContext,
     isToolAllowed,
     shouldAddChatReferences,
+    requireConfirmationForSensitiveTools,
+    getToolMetadata,
   }: {
     toolContext: ToolContext;
     isToolAllowed: (toolName: string) => boolean;
     shouldAddChatReferences: boolean;
+    requireConfirmationForSensitiveTools: boolean;
+    getToolMetadata?: (
+      toolName: string,
+    ) => SensitiveToolDescriptorMeta | undefined;
   }): ToolSet {
     return {
       [LEARN_TOOLS_TOOL_NAME]: createLearnToolsTool(
@@ -303,6 +360,19 @@ export class AgentToolsetService {
           shouldAddChatReferences,
           compactOutput: true,
           spillLargeOutput: true,
+          requireConfirmationForSensitiveTools,
+          getToolMetadata,
+          onSensitiveToolBlocked: ({ toolName, reason, context }) => {
+            this.logger.warn(
+              JSON.stringify({
+                workspaceId: context.workspaceId,
+                actorUserId: context.userId ?? 'system',
+                toolName: sanitizeTextForAgentAudit(toolName, 80),
+                outcome: 'denied',
+                reason: reason ?? 'sensitive_tool_requires_confirmation',
+              }),
+            );
+          },
         },
       ),
     };

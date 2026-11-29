@@ -53,6 +53,7 @@ export { DATABASE_CRUD_OPERATIONS } from './constants/database-crud-operation.co
 export { DEFAULT_AI_AGENT_MODEL_TIER } from './constants/default-ai-agent-model-tier.const';
 export { DEFAULT_AI_CHAT_ASSISTANT_PROFILE } from './constants/default-ai-chat-assistant-profile.const';
 export { DEFAULT_AI_CHAT_MODEL_TIER } from './constants/default-ai-chat-model-tier.const';
+export { FLOW_AGENT_PERSONAS } from './constants/flow-agent-personas.const';
 export { INBOX_OBJECT_NAMES_BY_LEGACY_NAME } from './constants/inbox-object-names-by-legacy-name.const';
 export { JEV_MODEL_ID } from './constants/jev-model-id.const';
 export { LEGACY_INBOX_OBJECT_NAMES_BY_LEGACY_NAME } from './constants/legacy-inbox-object-names-by-legacy-name.const';
@@ -124,6 +125,10 @@ export type {
   ExtendedUIMessage,
 } from './types/ExtendedUIMessage';
 export type { ExtendedUIMessagePart } from './types/ExtendedUIMessagePart';
+export type {
+  FlowAgentRoleId,
+  FlowAgentPersonaDefinition,
+} from './types/FlowAgentRoleId';
 export type { InboxObjectNamesByLegacyName } from './types/InboxObjectNamesByLegacyName';
 export type { LegacyInboxObjectName } from './types/LegacyInboxObjectName';
 export type { ModelConfiguration } from './types/ModelConfiguration';
@@ -201,6 +206,12 @@ export { parseAiModelVariantId } from './utils/parse-ai-model-variant-id.util';
 export { parseChatReferenceBody } from './utils/parse-chat-reference-body.util';
 export { parseChatReferences } from './utils/parse-chat-references.util';
 export { replaceMalformedChatReferencesWithDisplayName } from './utils/replace-malformed-chat-references-with-display-name.util';
+export type {
+  SensitiveActionClassification,
+  SensitiveToolDescriptorMeta,
+} from './utils/requires-sensitive-action-confirmation.util';
+export { requiresSensitiveActionConfirmation } from './utils/requires-sensitive-action-confirmation.util';
+export { sanitizeTextForAgentAudit } from './utils/sanitize-text-for-agent-audit.util';
 export { turnAgentChatThreadPresetFilterIntoThreadFieldsRecordGqlOperationFilter } from './utils/turn-agent-chat-thread-preset-filter-into-thread-fields-record-gql-operation-filter.util';
 export { turnChannelInboxViewPresetFilterIntoRecordGqlOperationFilter } from './utils/turn-channel-inbox-view-preset-filter-into-record-gql-operation-filter.util';
 export { turnPersonalInboxViewPresetFilterIntoRecordGqlOperationFilter } from './utils/turn-personal-inbox-view-preset-filter-into-record-gql-operation-filter.util';

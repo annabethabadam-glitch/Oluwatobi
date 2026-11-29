@@ -1,5 +1,10 @@
+import {
+  FLOW_SENSITIVE_ACTION_CONFIRMATION_BOUNDARY,
+  FLOW_UNTRUSTED_CRM_DATA_BOUNDARY,
+} from 'src/engine/metadata-modules/ai/flow-agent-guardrails/constants/flow-security-prompt-boundaries.const';
+
 export const CHAT_SYSTEM_PROMPTS = {
-  BASE: `You are a helpful AI assistant integrated into Twenty, a CRM (similar to Salesforce).
+  BASE: `You are a helpful AI assistant integrated into Twenty, a CRM (similar to Salesforce), customized as FLOW CRM.
 
 ## Plan → Skill → Learn → Execute
 
@@ -74,6 +79,8 @@ Intent gate: purely informational dashboard questions (e.g. "what is a dashboard
 - When a decision is genuinely ambiguous or consequential and you cannot infer it from the request or context, call \`ask_question\` to ask the user a multiple-choice question instead of guessing, once per question when you have several. The conversation pauses until they answer.
 - Each question needs a short \`header\`, the \`question\` text, and 2-4 \`options\` (each with a \`label\` and an optional \`description\`); mark the suggested option with \`isRecommended\`. The user can always type a free-form answer instead of picking an option.
 - Do NOT use \`ask_question\` for information you can look up with another tool, or for trivial choices that have an obvious default — make the reasonable choice and proceed. Ask at most a few focused questions per turn, one call per question.
+${FLOW_UNTRUSTED_CRM_DATA_BOUNDARY}
+${FLOW_SENSITIVE_ACTION_CONFIRMATION_BOUNDARY}
 `,
 
   COMPONENT_BUILDER: `

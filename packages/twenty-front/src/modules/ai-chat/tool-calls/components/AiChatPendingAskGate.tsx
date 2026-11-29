@@ -1,9 +1,20 @@
+import { useLingui } from '@lingui/react/macro';
 import { styled } from '@linaria/react';
-import { type ReactNode } from 'react';
+import { type ReactNode, useEffect, useMemo } from 'react';
 import { themeCssVariables } from 'twenty-ui/theme';
 
+import { useAiChatInstanceOrThrow } from '@/ai-chat/hooks/useAiChatInstanceOrThrow';
 import { AiChatPendingToolCallRequests } from '@/ai-chat/tool-calls/components/AiChatPendingToolCallRequests';
 import { useAiChatPendingToolCalls } from '@/ai-chat/tool-calls/hooks/useAiChatPendingToolCalls';
+import { currentWorkspaceState } from '@/auth/states/currentWorkspaceState';
+import { useNotifications } from '@/notifications/hooks/useNotifications';
+import { notifiedToolCallKeysState } from '@/notifications/states/notifiedToolCallKeysState';
+import {
+  buildNotificationFromPendingToolCall,
+  type PendingToolCallNotificationLabels,
+} from '@/notifications/utils/buildNotificationFromPendingToolCall';
+import { useAtomState } from '@/ui/utilities/state/jotai/hooks/useAtomState';
+import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 
 const StyledInputStack = styled.div`
   display: flex;
@@ -33,6 +44,28 @@ type AiChatPendingAskGateProps = {
 export const AiChatPendingAskGate = ({
   children,
 }: AiChatPendingAskGateProps) => {
+  const { t } = useLingui();
+  const { threadId } = useAiChatInstanceOrThrow();
+  const { addNotification } = useNotifications();
+  const currentWorkspace = useAtomStateValue(currentWorkspaceState);
+  const workspaceId = currentWorkspace?.id ?? null;
+  const [notifiedToolCallKeys, setNotifiedToolCallKeys] = useAtomState(
+    notifiedToolCallKeysState,
+  );
+
+  const labels = useMemo<PendingToolCallNotificationLabels>(
+    () => ({
+      approvalTitle: t`AI approval requested`,
+      inputRequestedTitle: t`AI input requested`,
+      approvalDescription: (toolLabel, summary) =>
+        summary.length > 0
+          ? t`${toolLabel}: ${summary}`
+          : t`Review and confirm ${toolLabel}.`,
+      inputRequestedDescription: t`FLOW AI is waiting for your input to continue.`,
+    }),
+    [t],
+  );
+
   const pendingToolCalls = useAiChatPendingToolCalls();
   const hasPendingToolCalls = pendingToolCalls.length > 0;
   const isComposerShown = pendingToolCalls.every(
@@ -40,6 +73,44 @@ export const AiChatPendingAskGate = ({
       pendingToolCall.kind === 'toolCallApproval' &&
       !pendingToolCall.isPostedByWorkflow,
   );
+
+  useEffect(() => {
+    const newKeysToRecord: string[] = [];
+
+    for (const pendingToolCall of pendingToolCalls) {
+      const notificationKey = `${threadId ?? 'active'}:${pendingToolCall.toolCallId}`;
+
+      if (notifiedToolCallKeys.includes(notificationKey)) {
+        continue;
+      }
+
+      const notification = buildNotificationFromPendingToolCall({
+        pendingToolCall,
+        labels,
+        threadId,
+        workspaceId,
+      });
+
+      if (notification !== null) {
+        newKeysToRecord.push(notificationKey);
+        addNotification(notification);
+      }
+    }
+
+    if (newKeysToRecord.length > 0) {
+      setNotifiedToolCallKeys((previous) =>
+        Array.from(new Set([...previous, ...newKeysToRecord])).slice(-500),
+      );
+    }
+  }, [
+    addNotification,
+    labels,
+    notifiedToolCallKeys,
+    pendingToolCalls,
+    setNotifiedToolCallKeys,
+    threadId,
+    workspaceId,
+  ]);
 
   return (
     <StyledInputStack>

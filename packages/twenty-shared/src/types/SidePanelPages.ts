@@ -60,4 +60,5 @@ export enum SidePanelPages {
   AiChatParticipants = 'ai-chat-participants',
   AddAiChatParticipants = 'add-ai-chat-participants',
   EditColumn = 'edit-column',
+  Notifications = 'notifications',
 }

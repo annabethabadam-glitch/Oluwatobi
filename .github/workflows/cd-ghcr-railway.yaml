@@ -1,0 +1,59 @@
+name: CD Build & Push GHCR Image (Railway)
+
+permissions:
+  contents: read
+  packages: write
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Additional Docker image tag (defaults to latest + git sha)'
+        required: false
+        default: 'latest'
+
+concurrency:
+  group: cd-ghcr-railway-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-push:
+    timeout-minutes: 45
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+
+      - name: Configure Docker Hub mirror
+        run: |
+          echo '{"registry-mirrors":["https://mirror.gcr.io"]}' | sudo tee /etc/docker/daemon.json
+          sudo systemctl restart docker
+
+      - name: Log in to GitHub Container Registry
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GHCR_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Build and push production image
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          IMAGE_REPO="ghcr.io/$(echo '${{ github.repository }}' | tr '[:upper:]' '[:lower:]')"
+          SHORT_SHA="$(echo '${{ github.sha }}' | cut -c1-12)"
+          TAGS=(-t "${IMAGE_REPO}:latest" -t "${IMAGE_REPO}:sha-${SHORT_SHA}")
+          if [ -n "${INPUT_TAG}" ] && [ "${INPUT_TAG}" != "latest" ]; then
+            TAGS+=(-t "${IMAGE_REPO}:${INPUT_TAG}")
+          fi
+          docker buildx create --use --name railway-builder || docker buildx use railway-builder
+          docker buildx build \
+            --file Dockerfile \
+            --target twenty \
+            --build-arg FRONT_BUILD_MAX_OLD_SPACE_SIZE=8192 \
+            --build-arg APP_VERSION="${SHORT_SHA}" \
+            "${TAGS[@]}" \
+            --push \
+            .

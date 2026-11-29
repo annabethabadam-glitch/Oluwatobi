@@ -1,6 +1,11 @@
 import { isNonEmptyString } from '@sniptt/guards';
 import { jsonSchema } from 'ai';
 import { type JSONSchema7 } from 'json-schema';
+import {
+  PROPOSE_TOOL_CALL_TOOL_NAME,
+  requiresSensitiveActionConfirmation,
+  type SensitiveToolDescriptorMeta,
+} from 'twenty-shared/ai';
 import { isDefined } from 'twenty-shared/utils';
 import { z } from 'zod';
 
@@ -50,6 +55,15 @@ export const createExecuteToolTool = (
   context: ToolContext,
   options?: ToolOutputTransformOptions & {
     isToolAllowed?: (toolName: string) => boolean;
+    requireConfirmationForSensitiveTools?: boolean;
+    getToolMetadata?: (
+      toolName: string,
+    ) => SensitiveToolDescriptorMeta | undefined;
+    onSensitiveToolBlocked?: (params: {
+      toolName: string;
+      reason?: string;
+      context: ToolContext;
+    }) => void;
   },
 ) => ({
   description:
@@ -67,6 +81,23 @@ export const createExecuteToolTool = (
 
     const { toolName, arguments: args = {} } = parameters;
 
+    if (toolName !== toolName.trim()) {
+      return {
+        success: false,
+        message: 'Tool name must not contain leading or trailing whitespace',
+        error:
+          'Invalid tool name format: remove leading or trailing whitespace before calling execute_tool.',
+      };
+    }
+
+    if (toolName.toLowerCase() === EXECUTE_TOOL_TOOL_NAME) {
+      return {
+        success: false,
+        message: `Tool "${toolName}" cannot be invoked recursively`,
+        error: `Tool "${EXECUTE_TOOL_TOOL_NAME}" cannot invoke itself.`,
+      };
+    }
+
     const isToolAllowed = options?.isToolAllowed?.(toolName);
 
     if (isDefined(isToolAllowed) && !isToolAllowed) {
@@ -75,6 +106,31 @@ export const createExecuteToolTool = (
         message: `Tool "${toolName}" is not available`,
         error: `Tool "${toolName}" is not available in this context and cannot be called here. Do not retry it.`,
       };
+    }
+
+    if (options?.requireConfirmationForSensitiveTools) {
+      const descriptorMeta = options.getToolMetadata?.(toolName);
+      const classification = requiresSensitiveActionConfirmation(
+        toolName,
+        descriptorMeta,
+      );
+
+      if (
+        classification.requiresConfirmation &&
+        context.approvedToolName !== toolName
+      ) {
+        options.onSensitiveToolBlocked?.({
+          toolName,
+          reason: classification.reason,
+          context,
+        });
+
+        return {
+          success: false,
+          message: `Tool "${toolName}" requires user confirmation`,
+          error: `Tool "${toolName}" (${classification.reason}) requires explicit user confirmation: propose it with ${PROPOSE_TOOL_CALL_TOOL_NAME} and wait for approval.`,
+        };
+      }
     }
 
     return toolRegistry.resolveAndExecute(toolName, args, context, {

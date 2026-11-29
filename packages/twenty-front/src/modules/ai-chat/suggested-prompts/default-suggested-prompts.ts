@@ -1,9 +1,52 @@
 import { msg } from '@lingui/core/macro';
-import { IconPlus, IconSettingsAutomation, IconSparkles } from 'twenty-ui/icon';
+import {
+  IconBriefcase,
+  IconBuildingSkyscraper,
+  IconCheckbox,
+  IconPlus,
+  IconSearch,
+  IconSettingsAutomation,
+  IconSparkles,
+} from 'twenty-ui/icon';
 
 import { type SuggestedPrompt } from '@/ai-chat/suggested-prompts/types/SuggestedPrompt';
 
 export const DEFAULT_SUGGESTED_PROMPTS: SuggestedPrompt[] = [
+  {
+    id: 'crm-search',
+    label: msg`Search CRM`,
+    Icon: IconSearch,
+    prompts: [
+      msg`Search contacts, companies, opportunities, tasks, and notes for: `,
+    ],
+  },
+  {
+    id: 'account-brief',
+    label: msg`Prepare account brief`,
+    Icon: IconBuildingSkyscraper,
+    prompts: [
+      msg`Summarize the company, key contacts, open opportunities, and recent activity for: `,
+      msg`Prepare a contact briefing with linked deals, open tasks, and notes for: `,
+    ],
+  },
+  {
+    id: 'sales-summary',
+    label: msg`Summarize pipeline`,
+    Icon: IconBriefcase,
+    mode: 'SEND',
+    prompts: [
+      msg`Generate a sales pipeline summary by stage for deals closing in the next 30 days, and highlight any overdue open opportunities.`,
+    ],
+  },
+  {
+    id: 'task-followups',
+    label: msg`Review overdue tasks`,
+    Icon: IconCheckbox,
+    mode: 'SEND',
+    prompts: [
+      msg`Summarize my overdue tasks and upcoming follow-ups due in the next 7 days.`,
+    ],
+  },
   {
     id: 'workflow',
     label: msg`Create a workflow`,
