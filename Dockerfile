@@ -1,8 +1,8 @@
 # ===========================================================================
-# FLOW CRM — Railway Production Dockerfile (Server + Frontend, target: twenty)
+# FLOW CRM — Production Dockerfile (Server + Frontend, target: twenty)
 # Mirrors packages/twenty-docker/twenty/Dockerfile without the all-in-one
-# twenty-app-dev stage so Railway builds the production server+frontend image
-# directly as its final stage.
+# twenty-app-dev stage so Railway and container hosts build/run the production
+# server+frontend image directly as the final stage.
 # ===========================================================================
 
 FROM node:26.13.1-alpine3.23@sha256:39d8c143e60e99ae98f014bebea1e72fc96d3c9bdf9504bc3a27af5c05bfa39f AS node-base
@@ -131,6 +131,19 @@ RUN printf '%s\n' \
     '' \
     'if [ -z "${PG_DATABASE_URL:-}" ] && [ -n "${DATABASE_URL:-}" ]; then' \
     '  export PG_DATABASE_URL="${DATABASE_URL}"' \
+    'fi' \
+    '' \
+    'if [ -z "${NODE_OPTIONS:-}" ] && [ -r /sys/fs/cgroup/memory.max ]; then' \
+    '  mem_max=$(cat /sys/fs/cgroup/memory.max 2>/dev/null || echo "")' \
+    '  case "$mem_max" in' \
+    '    ""|max) ;;' \
+    '    *[!0-9]*) ;;' \
+    '    *)' \
+    '      if [ "$mem_max" -le 1288490188 ]; then' \
+    '        export NODE_OPTIONS="--max-old-space-size=768"' \
+    '      fi' \
+    '      ;;' \
+    '  esac' \
     'fi' \
     '' \
     'append_family_zero() {' \

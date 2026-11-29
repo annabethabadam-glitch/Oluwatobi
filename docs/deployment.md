@@ -5,7 +5,7 @@
 This runbook covers three deployment paths that cannot run end-to-end inside the memory-constrained, database-less sandbox:
 
 1. **Local Development & Self-Hosted Docker Stack** (`Postgres 16` + `Redis 7` + `twenty-server` + `worker` + `twenty-front`)
-2. **Railway Production Deployment** (`Dockerfile.railway`, `railway.toml`, `railway.server.toml`, `railway.worker.toml`, `.github/workflows/cd-ghcr-railway.yaml`)
+2. **Railway Production Deployment** (`Dockerfile`, `.github/workflows/cd-ghcr-railway.yaml`)
 3. **GitHub Actions CI on a Fork** (`annabethabadam-glitch/Oluwatobi`)
 
 ---
@@ -110,36 +110,39 @@ TAG=local docker compose -f packages/twenty-docker/docker-compose.yml up -d
 
 ## 3. Railway Production Deployment (`server` + `worker` + `Postgres` + `Redis`)
 
-FLOW CRM includes Railway-specific production packaging in the repository root so Railway builds the `twenty` (`server` + built `twenty-front`) production target instead of the `twenty-app-dev` final stage in `packages/twenty-docker/twenty/Dockerfile`:
+FLOW CRM provides a root `Dockerfile` so Railway builds the production `twenty` (`twenty-server` + compiled `twenty-front`) stage without requiring deprecated Config-as-Code (`railway.toml` opt-ins disabled for new services after `2026-08-28`) and without hitting the `twenty-app-dev` stage in `packages/twenty-docker/twenty/Dockerfile`:
 
 | File | Purpose |
 | --- | --- |
-| `Dockerfile.railway` | Multi-stage production build (`twenty` target: `twenty-server` + `twenty-front` static bundle) with `/app/railway-entrypoint.sh` |
-| `railway.toml` | Default Railway config (`DOCKERFILE` -> `Dockerfile.railway`, `ON_FAILURE` restart policy) |
-| `railway.server.toml` | Config-as-code for the **Server** service (`healthcheckPath = "/healthz"`, `healthcheckTimeout = 300`) |
-| `railway.worker.toml` | Config-as-code for the **Worker** service (`startCommand = "/app/railway-entrypoint.sh yarn worker:prod"`, no HTTP healthcheck) |
-| `.github/workflows/cd-ghcr-railway.yaml` | Optional GitHub Actions workflow pushing `ghcr.io/<owner>/oluwatobi:latest` on `main` pushes or manual dispatch |
+| `Dockerfile` | Multi-stage production build (`twenty` target: `twenty-server` + `twenty-front` static bundle) with `/app/railway-entrypoint.sh` |
+| `.github/workflows/cd-ghcr-railway.yaml` | GitHub Actions workflow pushing `ghcr.io/<owner>/oluwatobi:latest` on `main` pushes or manual dispatch |
 
 What `/app/railway-entrypoint.sh` automatically handles on Railway:
 
 - Maps Railway's injected `PORT` to `NODE_PORT` when `NODE_PORT` is unset (Twenty's NestJS entrypoint listens on `NODE_PORT`, not `PORT`).
 - Falls back `DATABASE_URL` to `PG_DATABASE_URL` if only `DATABASE_URL` is configured.
-- Appends `?family=0` to `*.railway.internal` `REDIS_URL` / `REDIS_QUEUE_URL` values so `ioredis` connects over Railway's IPv6 private network.
+- Appends `?family=0` to `*.railway.internal` `REDIS_URL` / `REDIS_QUEUE_URL` values so `ioredis` resolves Railway's IPv6 private network.
+- Sets `NODE_OPTIONS="--max-old-space-size=768"` when `NODE_OPTIONS` is unset and cgroup memory limit is `<= 1.2 GiB`.
 - Waits up to `60s` for PostgreSQL readiness before running migrations (`DISABLE_DB_MIGRATIONS != "true"`).
+
+> **Memory & Build Warning:** Importing `packages/twenty-server/dist/app.module.js` alone consumes ~`695 MB` RSS (`474 MB` heap) before database migrations, GraphQL schema setup, or worker queues, and building `twenty-front` requires ~`4–6 GB` RAM. A `1 GB` Railway Free/Trial limit is prone to OOM (`exit 137`); upgrade to Railway Hobby/Pro with `2–4 GB` RAM for `flow-crm-server` and `1–2 GB` for `flow-crm-worker`, and build the image in GitHub Actions (`cd-ghcr-railway.yaml`, `16 GiB` runner) then deploy `ghcr.io/annabethabadam-glitch/oluwatobi:latest`.
 
 ### 3.1 Provision Services in One Railway Project
 
 1. **PostgreSQL** — Add Railway's managed **PostgreSQL** database service.
 2. **Redis** — Add Railway's managed **Redis** database service.
-3. **Server (`flow-crm-server`)** — Add a service from GitHub repo `annabethabadam-glitch/Oluwatobi` (or from `ghcr.io/annabethabadam-glitch/oluwatobi:latest` if using the GHCR CD workflow below).
-   - **Config File Path** (Service Settings → Deploy): `/railway.server.toml`
-   - **Networking**: Generate a Railway Public Domain (or attach your custom domain).
+3. **Server (`flow-crm-server`)** — Deploy from GitHub (`annabethabadam-glitch/Oluwatobi`, branch with `Dockerfile` merged) or from Docker Image `ghcr.io/annabethabadam-glitch/oluwatobi:latest`:
+   - **Builder**: `Dockerfile` (auto-detected from root `Dockerfile`; do not use Railpack).
+   - **Networking**: Click **Generate Domain**.
+   - **Custom Start Command**: Leave empty (uses `ENTRYPOINT ["/app/railway-entrypoint.sh"]` + `CMD ["node", "dist/main"]`).
+   - **Healthcheck Path**: `/healthz`.
+   - **Wait for CI**: Leave **off** (fork PRs without `twentyhq` secrets fail upstream SSO/drift workflows).
    - **Persistent Storage**: Prefer `STORAGE_TYPE=S3` (S3 or Cloudflare R2) in multi-service deployments, or mount a Railway Volume at `/app/packages/twenty-server/.local-storage` for single-server `STORAGE_TYPE=local`.
-4. **Worker (`flow-crm-worker`)** — Add a second service from the same GitHub repo or GHCR image.
-   - **Config File Path** (Service Settings → Deploy): `/railway.worker.toml`
-   - No public domain is needed for the worker.
-
-> **Build Memory Tip:** Building `twenty-front` (`vite build` + Linaria) inside Railway's container builder can approach `6 GB` RAM (`FRONT_BUILD_MAX_OLD_SPACE_SIZE=6144` default in `Dockerfile.railway`). If your Railway plan has tighter build memory, run **Actions → CD Build & Push GHCR Image (Railway)** (`cd-ghcr-railway.yaml`) on GitHub (`16 GiB` standard runner) and deploy the resulting `ghcr.io/annabethabadam-glitch/oluwatobi:latest` image on both Railway services instead.
+4. **Worker (`flow-crm-worker`)** — Add a second service from the same repo/image:
+   - **Builder**: `Dockerfile` (or same GHCR image).
+   - **Custom Start Command**: `/app/railway-entrypoint.sh yarn worker:prod`.
+   - **Healthcheck Path**: Leave empty (worker has no HTTP listener).
+   - **Public Networking**: None needed.
 
 ### 3.2 Required Railway Environment Variables
 

@@ -50,7 +50,7 @@ jobs:
           fi
           docker buildx create --use --name railway-builder || docker buildx use railway-builder
           docker buildx build \
-            --file Dockerfile.railway \
+            --file Dockerfile \
             --target twenty \
             --build-arg FRONT_BUILD_MAX_OLD_SPACE_SIZE=8192 \
             --build-arg APP_VERSION="${SHORT_SHA}" \
